@@ -12,6 +12,20 @@
 // or Ctrl/⌘ + B. The rail shows small names under the icons, so it works on touch. Tablets start
 // with the rail and desktops with the full sidebar, until the user chooses; the browser remembers.
 //
+// Colour themes (F22, finalized 2026-11-17): the profile panel picks a colour under Auto, Light
+// and Dark. Green is the default; Ocean, Indigo, Plum, Rose, Clay and Slate were all kept, with
+// plain colour names. Each is in app/theme.css by day and at night, and passes
+// `node prototypes/kit/contrast.mts`. Decided while finalizing (details in F06's handoff note):
+// - In production the colour is saved to the user's profile. Light, Dark and Auto stay per device.
+// - The phone's browser bar takes the page colour, in every theme and mode.
+// - Sign up and sign in show the colour saved on the device.
+// - At night, link buttons use the pale accent text, not primary: an exception to white text.
+//
+// The Spending block (2026-11-21): its heading, "Spending ›", opens Spending, in place of "See all
+// spending" at its foot, as By category's heading opens Categories. Each category opens Spending
+// with it picked: Home is about this month, so its categories stay in it, and Spending has the
+// way to each one's own page.
+//
 // Open questions (write them here while exploring, resolve them in /prototype-finalize):
 // None.
 

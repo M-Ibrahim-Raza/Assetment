@@ -3,7 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { valueOf } from "@proto/components/metals/weight";
 import type { Account } from "@proto/fixtures/accounts";
+import type { MetalPiece } from "@proto/fixtures/metals";
 import type {
   AccountDraft,
   ItemKind,
@@ -33,6 +35,9 @@ export function useSetup(initial: Setup) {
   const [items, setItems] = useState(initial.items);
   const [answered, setAnswered] = useState(initial.answered);
   const [ticked, setTicked] = useState(initial.ticked);
+  // The general buy-back deduction, for jewellery saved without its own.
+  const deduction = initial.metalDeduction;
+  const rates = initial.metalRates;
 
   const cash = sum(accounts.map((account) => account.balance));
   const owned =
@@ -82,6 +87,31 @@ export function useSetup(initial: Setup) {
     ]);
   };
 
+  /** Adds a gold or silver piece, or changes the one with its id, worth its weight today. */
+  const saveMetal = (piece: MetalPiece) => {
+    const item: SetupItem = {
+      id: piece.id,
+      kind: "metals",
+      name: piece.name,
+      amount: valueOf(piece, rates, deduction),
+      piece,
+    };
+    setItems((current) =>
+      current.some((row) => row.id === piece.id)
+        ? current.map((row) => (row.id === piece.id ? item : row))
+        : [...current, item],
+    );
+  };
+
+  /** Adds an item, or changes the one with its id. The form has worked out its amount. */
+  const saveItem = (item: SetupItem) => {
+    setItems((current) =>
+      current.some((row) => row.id === item.id)
+        ? current.map((row) => (row.id === item.id ? item : row))
+        : [...current, item],
+    );
+  };
+
   const removeItem = (item: SetupItem) => {
     const index = items.findIndex((row) => row.id === item.id);
     setItems((current) => current.filter((row) => row.id !== item.id));
@@ -91,6 +121,52 @@ export function useSetup(initial: Setup) {
         label: "Undo",
         onClick: () => {
           setItems((current) => restore(current, item, index));
+        },
+      },
+    });
+  };
+
+  /**
+   * Saves several items at once, adding or changing each by its id, and takes out the ids in
+   * `drop`. A property and the loan for its instalments save together.
+   */
+  const saveItems = (
+    rows: readonly SetupItem[],
+    drop: readonly string[] = [],
+  ) => {
+    setItems((current) =>
+      rows.reduce(
+        (list, item) =>
+          list.some((row) => row.id === item.id)
+            ? list.map((row) => (row.id === item.id ? item : row))
+            : [...list, item],
+        current.filter((row) => !drop.includes(row.id)),
+      ),
+    );
+  };
+
+  /** Removes several items at once, such as a property and its loan, with one Undo for them all. */
+  const removeItems = (rows: readonly SetupItem[], name: string) => {
+    const placed = rows
+      .map((row) => ({
+        row,
+        index: items.findIndex((each) => each.id === row.id),
+      }))
+      .toSorted((one, other) => one.index - other.index);
+    setItems((current) =>
+      current.filter((row) => !rows.some((gone) => gone.id === row.id)),
+    );
+    toast(`${name} removed`, {
+      duration: UNDO_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setItems((current) =>
+            placed.reduce(
+              (list, { row, index }) => restore(list, row, index),
+              [...current],
+            ),
+          );
         },
       },
     });
@@ -119,10 +195,20 @@ export function useSetup(initial: Setup) {
     owned,
     owed,
     netWorth: owned - owed,
+    /** Gold and silver, by weight, in the order they were added. */
+    pieces: items.flatMap((item) =>
+      item.piece === undefined ? [] : [item.piece],
+    ),
+    metalRates: rates,
+    deduction,
+    saveMetal,
+    saveItem,
     saveAccount,
     removeAccount,
     addSamples,
     removeItem,
+    saveItems,
+    removeItems,
     answer,
     toggleTick,
   };

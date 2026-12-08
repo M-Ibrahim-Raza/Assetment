@@ -17,7 +17,7 @@ People who track their money in a spreadsheet run into these problems. The last 
 **Salaried investor (Pakistan, 25–40)**
 
 - **Who:** a salaried professional. Salary lands in a bank account. Spends by card, wallet (JazzCash, Easypaisa) and cash.
-- **Owns and owes:** bank and wallet balances, some gold, PSX stocks or mutual funds, maybe a plot. Debts such as a loan, a card balance or a committee.
+- **Owns and owes:** bank and wallet balances, some gold, PSX stocks or mutual funds, maybe a plot, maybe money lent to family. Debts such as a loan, a card balance or a committee.
 - **Trying to:** know their net worth and where their money goes.
 - **Today:** a spreadsheet kept by hand.
 - **Frustration:** falls behind on logging, and can't see net worth without updating many cells.
@@ -40,6 +40,7 @@ Steps for each are in [journeys/](journeys/README.md).
 - [J3 – See where money goes](journeys/J3-where-money-goes.md)
 - [J4 – Track investments](journeys/J4-track-investments.md)
 - [J5 – Watch net worth over time](journeys/J5-net-worth-over-time.md)
+- [J6 – Sign in and come back](journeys/J6-sign-in.md)
 
 ## Non-goals
 
@@ -47,7 +48,7 @@ v1 will not have:
 
 - Budgets, spending limits or alerts
 - Tax or FBR wealth statement reports
-- Bank sync, or statement and CSV import
+- Bank sync
 - Shared or household accounts
 - Live prices (prices refresh daily)
 - Other markets, or a base currency other than PKR

@@ -12,11 +12,15 @@ import { DISPLAY } from "@proto/components/display";
 import { ScreenLink } from "@proto/components/screen-link";
 import type { Account, AccountKind } from "@proto/fixtures/accounts";
 import { BIG, STEP_CARD, STEP_FOOTER } from "./look";
+import { DebtsStep } from "./debts-step";
+import { LentStep } from "./lent-step";
+import { MetalsStep } from "./metals-step";
+import { PropertyStep } from "./property-step";
+import { StocksStep } from "./stocks-step";
 import {
   AmountQuestion,
   type Draft,
   NameQuestion,
-  StandInQuestion,
   TITLE,
 } from "./question-parts";
 import { AccountRows, AddAnother } from "./rows";
@@ -42,6 +46,7 @@ import {
   GROUP_HELP,
   GROUP_LABEL,
   isAccountKind,
+  isDebt,
   ITEM_GROUP,
   KIND_LABEL,
   OWED_THINGS,
@@ -102,30 +107,20 @@ const LIST_QUESTION: Readonly<Record<AccountKind, string>> = {
   cash: "Your cash in hand",
 };
 
-// The user said they have these, so each asks "which" or "how much", not "any".
+// The user said they have these, so each heading names theirs.
 const ITEM_QUESTION: Readonly<
   Record<ItemKind, { title: string; help: string }>
 > = {
-  metals: {
-    title: "How much gold and silver do you have?",
-    help: GROUP_HELP.metals,
-  },
-  stocks: {
-    title: "Which stocks and funds do you hold?",
-    help: GROUP_HELP.stocks,
-  },
-  property: { title: "What property do you own?", help: GROUP_HELP.property },
-  loan: {
-    title: "What loans do you have?",
-    help: "From a bank, a company or a person.",
-  },
-  card: {
-    title: "Which credit cards have a balance?",
-    help: "What you owe on each today.",
-  },
+  metals: { title: "Your gold and silver", help: GROUP_HELP.metals },
+  shares: { title: "Your shares and ETFs", help: GROUP_HELP.stocks },
+  funds: { title: "Your mutual funds", help: GROUP_HELP.stocks },
+  property: { title: "Your property", help: GROUP_HELP.property },
+  lent: { title: "Money you've lent", help: GROUP_HELP.lent },
+  loan: { title: "Your loans", help: "From a bank, a company or a person." },
+  card: { title: "Your credit cards", help: "What you owe on each today." },
   committee: {
-    title: "Which committees are you in?",
-    help: "The turns you still have to pay.",
+    title: "Your committees",
+    help: "What you pay in each month, and when your turn comes.",
   },
 };
 
@@ -156,6 +151,8 @@ interface Entered {
 interface Added {
   count: number;
   total: number;
+  /** Paid into committees before the user's turn: owned, so apart from a debt tile's total. */
+  owned: number;
 }
 
 /**
@@ -176,6 +173,7 @@ function pathOf(
   );
 }
 
+/** The View's props, plus the gold and silver form it asks with. Each variant passes its own. */
 /**
  * Setup as a personal path. A welcome, then a board of tiles where the user ticks what they have.
  * Then one question at a time about those only, on a white card under a named step bar. The net
@@ -220,6 +218,15 @@ function shownPlace(wanted: Place, draft: Draft | null): Place {
 
 function Wizard({ setup }: { setup: Setup }) {
   const state = useSetup(setup);
+  // A piece whose save failed or is saving. Once saved, coming back doesn't show it again.
+  const [metalsDraft, setMetalsDraft] = useState(setup.metalsDraft);
+  // The same for a holding, and a property.
+  const [stocksDraft, setStocksDraft] = useState(setup.stocks?.draft ?? null);
+  const [propertyDraft, setPropertyDraft] = useState(
+    setup.property?.draft ?? null,
+  );
+  // The same for a debt.
+  const [debtsDraft, setDebtsDraft] = useState(setup.debts?.draft ?? null);
   const {
     place: wanted,
     go,
@@ -240,7 +247,7 @@ function Wizard({ setup }: { setup: Setup }) {
       : place,
   );
 
-  // The step bar shows the groups with something on the path, at most five.
+  // The step bar shows the groups with something on the path, at most six.
   const groups = GROUPS.filter((group) =>
     path.some((thing) => groupOf(thing) === group),
   );
@@ -285,14 +292,34 @@ function Wizard({ setup }: { setup: Setup }) {
 
   /** What is added under a tile: how many, and what they add up to. */
   const addedUnder = (thing: Thing): Added => {
-    const amounts = isAccountKind(thing)
-      ? rowsOf(thing).map((account) => account.balance)
-      : state.items
-          .filter((item) => item.kind === thing)
-          .map((item) => item.amount);
-    return { count: amounts.length, total: sum(amounts) };
+    if (isAccountKind(thing)) {
+      const amounts = rowsOf(thing).map((account) => account.balance);
+      return { count: amounts.length, total: sum(amounts), owned: 0 };
+    }
+    const items = state.items.filter((item) => item.kind === thing);
+    // A committee before the user's turn is owned, so it stays out of what Debts adds up to.
+    const apart =
+      groupOf(thing) === "debts" ? items.filter((item) => !isDebt(item)) : [];
+    return {
+      count: items.length,
+      total: sum(
+        items
+          .filter((item) => !apart.includes(item))
+          .map((item) => item.amount),
+      ),
+      owned: sum(apart.map((item) => item.amount)),
+    };
   };
   const isAdded = (thing: Thing) => addedUnder(thing).count > 0;
+
+  /** What a step adds up to, from its things. Null while nothing is added to it. */
+  const totalOf = (group: SetupGroup): number | null => {
+    const added = ALL_THINGS.filter((thing) => groupOf(thing) === group).map(
+      addedUnder,
+    );
+    if (added.every((each) => each.count === 0)) return null;
+    return sum(added.map((each) => each.total));
+  };
 
   /**
    * A question about one thing, on a white card under the step bar. A step that holds more than
@@ -315,6 +342,7 @@ function Wizard({ setup }: { setup: Setup }) {
               }}
               onBack={onBack}
               soFar={state.netWorth}
+              totalOf={totalOf}
             />
             {parts.length > 1 && (
               <Parts
@@ -419,22 +447,105 @@ function Wizard({ setup }: { setup: Setup }) {
     go(backOf(thing));
   };
 
-  if (!isAccountKind(thing)) {
+  if (thing === "metals") {
     return step(
       thing,
       back,
-      <StandInQuestion
+      <MetalsStep
         key={thing}
+        state={state}
+        draft={metalsDraft}
+        heading={heading}
+        nextLabel={nextLabel(thing)}
+        onSaved={() => {
+          setMetalsDraft(null);
+        }}
+        onDone={() => {
+          moveOn(thing);
+        }}
+      />,
+    );
+  }
+
+  if (thing === "shares" || thing === "funds") {
+    return step(
+      thing,
+      back,
+      <StocksStep
+        key={thing}
+        kind={thing}
+        state={state}
+        stocks={setup.stocks}
+        draft={stocksDraft}
+        heading={heading}
+        nextLabel={nextLabel(thing)}
+        onSaved={() => {
+          setStocksDraft(null);
+        }}
+        onDone={() => {
+          moveOn(thing);
+        }}
+      />,
+    );
+  }
+
+  if (thing === "property") {
+    return step(
+      thing,
+      back,
+      <PropertyStep
+        key={thing}
+        state={state}
+        draft={propertyDraft}
+        heading={heading}
+        nextLabel={nextLabel(thing)}
+        onSaved={() => {
+          setPropertyDraft(null);
+        }}
+        onDone={() => {
+          moveOn(thing);
+        }}
+      />,
+    );
+  }
+
+  if (thing === "loan" || thing === "card" || thing === "committee") {
+    return step(
+      thing,
+      back,
+      <DebtsStep
+        key={thing}
+        kind={thing}
         title={ITEM_QUESTION[thing].title}
         help={ITEM_QUESTION[thing].help}
-        kinds={[thing]}
+        state={state}
+        draft={debtsDraft?.plan.kind === thing ? debtsDraft : null}
+        heading={heading}
+        nextLabel={nextLabel(thing)}
+        onSaved={() => {
+          setDebtsDraft(null);
+        }}
+        onDone={() => {
+          moveOn(thing);
+        }}
+        onOpenProperty={() => {
+          go("property");
+        }}
+      />,
+    );
+  }
+
+  if (thing === "lent") {
+    return step(
+      thing,
+      back,
+      <LentStep
+        key={thing}
+        title={ITEM_QUESTION.lent.title}
+        help={ITEM_QUESTION.lent.help}
         state={state}
         heading={heading}
-        labels={{
-          yes: "Add a sample",
-          no: "Skip for now",
-          next: nextLabel(thing),
-        }}
+        nextLabel={nextLabel(thing)}
         onDone={() => {
           moveOn(thing);
         }}
@@ -598,7 +709,7 @@ function Board({
             What do you have?
           </h2>
           <p className="text-lg">
-            {"Tick what applies. We'll ask about those, one at a time."}
+            {"Tick what applies. You'll add those, one at a time."}
           </p>
         </div>
         <Tiles label="What you own" things={OWNED_THINGS} {...tiles} />
@@ -657,10 +768,15 @@ function Tiles({ label, things, state, addedUnder, onOpen }: TilesProps) {
               <TileHead label={THINGS[thing].label} ticked />
               <span className="text-sm font-semibold">
                 {added.count} added ·{" "}
-                <Money
-                  value={owed ? -added.total : added.total}
-                  signed={owed}
-                />
+                {/* Only committees before the turn: what's paid in, which is owned. */}
+                {owed && added.total === 0 && added.owned > 0 ? (
+                  <Money value={added.owned} signed />
+                ) : (
+                  <Money
+                    value={owed ? -added.total : added.total}
+                    signed={owed}
+                  />
+                )}
               </span>
             </Button>
           );
@@ -721,7 +837,7 @@ const WELCOME_STEPS = [
   },
   {
     title: "Add rough amounts",
-    line: "One question at a time. You can correct them later.",
+    line: "One at a time. You can correct them later.",
   },
   {
     title: "See your net worth",
@@ -752,7 +868,7 @@ function Welcome({ heading, onStart }: WelcomeProps) {
         </h2>
         <p className="max-w-md text-lg">
           {
-            "Your net worth is everything you own minus everything you owe. Tell us what you have, and we'll add it up."
+            "Your net worth is everything you own minus everything you owe. Note yours down, and we'll do the sum."
           }
         </p>
         <Button variant="secondary" className={BIG} onClick={onStart}>

@@ -13,6 +13,8 @@ import {
   ReceiptText,
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   type ComponentPropsWithRef,
   createContext,
@@ -132,8 +134,26 @@ interface AppShellProps {
    * and the screen places `ShellActions` itself.
    */
   bleed?: boolean;
+  /**
+   * Uses the full width with Home's 12 px gutter, but keeps the header row. "medium" stays within
+   * 1280 px, centred. Others stay within 1024 px.
+   */
+  wide?: boolean | "medium";
+  /** The screen's own header buttons, such as Customize. They sit before Hide amounts. */
+  actions?: ReactNode;
+  /** The way back up, such as a breadcrumb, over the title on a page inside a tab. */
+  above?: ReactNode;
+  /**
+   * The screen's own heading row, in place of the plain title: a back button beside it, say. It
+   * holds the page's h1, set in `PAGE_TITLE`.
+   */
+  heading?: ReactNode;
   children: ReactNode;
 }
+
+/** The page title's look: Fraunces, the logo's serif, at the logo's weight. */
+export const PAGE_TITLE =
+  "font-(family-name:--font-title) text-2xl font-[650] [font-variation-settings:'SOFT'_100]";
 
 /**
  * The frame around every signed-in screen: a bottom tab bar on phones, a sidebar from tablet width
@@ -143,10 +163,37 @@ export function AppShell({
   current,
   title,
   bleed = false,
+  wide = false,
+  actions,
+  above,
+  heading,
   children,
 }: AppShellProps) {
   const [amountsHidden, setAmountsHidden] = useState(false);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
+  // Spending's three pages show its tabs under the title, on every screen. The places stay five. A
+  // category's page is a level down: it has its own way back, so no tabs. An open entry sits
+  // beside the list on computers, under the tabs; on phones it is a page a level down, so no tabs.
+  const pathname = usePathname();
+  const inEntries = pathname === "/entries" || pathname.startsWith("/entries/");
+  const page: SpendingPage =
+    pathname === "/spending/categories"
+      ? "categories"
+      : inEntries
+        ? "entries"
+        : "overview";
+  const showTabs =
+    !bleed &&
+    (pathname === "/spending" ||
+      pathname === "/spending/categories" ||
+      inEntries);
+  // The column the header, the tabs and the page share.
+  const column =
+    wide === "medium"
+      ? "mx-auto max-w-7xl px-4 md:px-8"
+      : wide
+        ? "px-3"
+        : "mx-auto max-w-5xl px-4 md:px-8";
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const shortcut = useShortcutLabel();
 
@@ -277,18 +324,39 @@ export function AppShell({
           {bleed ? (
             <h1 className="sr-only">{title}</h1>
           ) : (
-            <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-8 md:pt-6">
-              <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-              <ShellActions />
+            <header
+              className={cn(
+                "flex w-full items-center justify-between gap-3 pt-4 pb-3 md:pt-6",
+                column,
+              )}
+            >
+              <div className="flex flex-col">
+                {above}
+                {heading ?? <h1 className={PAGE_TITLE}>{title}</h1>}
+              </div>
+              {/* Under a breadcrumb, the buttons line up with the title. */}
+              <div
+                className={cn(
+                  "flex items-center gap-1",
+                  above !== undefined && "self-end",
+                )}
+              >
+                {actions}
+                <ShellActions />
+              </div>
             </header>
           )}
+          {showTabs && (
+            <SpendingTabs
+              page={page}
+              className={cn(
+                column,
+                pathname.startsWith("/entries/") && "max-lg:hidden",
+              )}
+            />
+          )}
           {/* The bottom padding keeps the last block clear of the tab bar, and of the ProtoBar on wide screens. */}
-          <main
-            className={cn(
-              "flex-1 pb-28",
-              !bleed && "mx-auto w-full max-w-5xl px-4 md:px-8",
-            )}
-          >
+          <main className={cn("flex-1 pb-28", !bleed && cn("w-full", column))}>
             {children}
           </main>
         </div>
@@ -413,6 +481,53 @@ function SideNavItem({ tab, current, collapsed }: SideNavItemProps) {
       </span>
       <span className="max-w-full truncate">{tab.label}</span>
     </ScreenLink>
+  );
+}
+
+type SpendingPage = "overview" | "categories" | "entries";
+
+/**
+ * Spending's three pages as tabs under the title, on every screen: the month's overview, every
+ * category over the months, and every entry. A category's own page, a level down, has a way back
+ * instead.
+ */
+function SpendingTabs({
+  page,
+  className,
+}: {
+  page: SpendingPage;
+  className: string;
+}) {
+  const tabs = [
+    { href: "/spending", label: "Overview", on: page === "overview" },
+    {
+      href: "/spending/categories",
+      label: "Categories",
+      on: page === "categories",
+    },
+    { href: "/entries", label: "Entries", on: page === "entries" },
+  ] as const;
+  return (
+    <nav aria-label="Spending" className={cn("w-full pb-3", className)}>
+      <ul className="flex gap-2 border-b border-foreground/10">
+        {tabs.map((tab) => (
+          <li key={tab.href}>
+            <Link
+              href={tab.href}
+              aria-current={tab.on ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex min-h-11 items-center rounded-t-md border-b-2 px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                tab.on
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

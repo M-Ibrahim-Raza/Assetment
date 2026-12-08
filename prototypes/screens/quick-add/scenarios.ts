@@ -8,6 +8,8 @@
 // - It opens over the screen the user is on: full height on phones, a centred box on desktop.
 //   After Save it closes and the user is back where they were. Every later form copies this.
 // - The amount is the hero, on a block in the kind's colour, with the keypad open at once.
+// - The amount sits on a line, like on a cheque, with no box: faint at rest, solid while typing.
+//   "Rs" is smaller than the number, on its baseline, so the amount leads.
 // - A row of usuals sits above the amount, where it stays in view while the phone's keypad is up.
 //   A tap fills the category and account, and offers last time's amount as "Rs 680 again"
 //   without filling it in.
@@ -33,8 +35,9 @@
 // - The row: up to 8 usuals of the selected kind, most used first. It is hidden before there is
 //   any history. The usual that matches the form shows pressed.
 // - On phones the row is a swipe strip (asked for by the user): it runs to the screen's edges, the
-//   third card peeks in, cards snap one by one, and there is no scrollbar. Wider screens show a
-//   grid of three.
+//   third card peeks in, cards snap one by one, and there is no scrollbar. An arrow at the right
+//   edge says there is more (also asked for): a tap scrolls two cards on. It hides at the end.
+//   Wider screens show a grid of three.
 // - A usual's own name ("Careem") goes in the note, so the entry is saved under it, unless the
 //   user typed a note of their own.
 // - The line under the amount says what is being saved ("Careem · JazzCash"), so it can be
@@ -78,7 +81,21 @@ export interface Draft {
   toAccount: string;
   /** The day it happened, as an ISO date. */
   day: string;
+  /** The entry's name, such as Imtiaz Super Market. Empty takes the category's name. */
+  name: string;
+  /** A longer note, under More details. Optional. */
   note: string;
+  /** Under More details. */
+  tags: readonly string[];
+  /** Spent money across categories, under More details. Empty when it isn't split. */
+  parts: readonly DraftPart[];
+}
+
+/** One part of a split, as typed. */
+export interface DraftPart {
+  category: string;
+  /** Digits with no commas. Empty when nothing was typed. */
+  digits: string;
 }
 
 export interface QuickAdd {
@@ -94,6 +111,10 @@ export interface QuickAdd {
   draft: Draft;
   /** True when saving this draft just failed. The form opens with the error showing. */
   failed: boolean;
+  /** True while this draft is being saved, to show the waiting state. */
+  saving?: boolean;
+  /** Tags already in use, most used first, offered under More details. */
+  tags?: readonly string[];
 }
 
 /** The View's props. Loading and error are states the View shows, so they are props too. */
@@ -126,7 +147,10 @@ function blank(list: readonly Account[]): Draft {
     account: idOf(list, CASH),
     toAccount: "",
     day: TODAY,
+    name: "",
     note: "",
+    tags: [],
+    parts: [],
   };
 }
 
@@ -175,7 +199,10 @@ const heavy: QuickAdd = {
     account: idOf(thirty, UBL),
     toAccount: "",
     day: daysBefore(TODAY, 8),
-    note: "Fees for both children for the whole year, paid at the school office",
+    name: "Fees for both children for the whole year, paid at the school office",
+    note: "",
+    tags: [],
+    parts: [],
   },
   failed: false,
 };
@@ -221,7 +248,7 @@ export const scenarios = {
         digits: "3499",
         category: "Clothes",
         account: idOf(three, HBL_CARD),
-        note: "Daraz order",
+        name: "Daraz order",
       },
     },
   },
@@ -237,7 +264,7 @@ export const scenarios = {
         category: "",
         account: idOf(five, MEEZAN),
         toAccount: idOf(three, HBL_CARD),
-        note: "HBL card bill",
+        name: "HBL card bill",
       },
     },
   },
